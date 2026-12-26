@@ -1,0 +1,509 @@
+
+> ########################################################################
+> # BUA Term Paper
+> # What Drives High School Graduation? School Characteristics and
+> # 4-Year Graduation Rates in New York City Public High Schools
+> #
+> # Data: NYC Open Data (NYC Public Schools). One row per high school.
+> #       Cross section, secondary data, n = 414.
+> # DV:   4-year graduation rate, Cohort 2019 (Class of 2023)
+> # IVs:  8 school characteristics, mostly from 2021-22 (the cohort's
+> #       junior year). Class size is 2018-19 (latest school level HS
+> #       file on Open Data). See the dataDictionary sheet.
+> #
+> # Note for the paper: Cohort 2019 went through high school during COVID.
+> # Most Regents exams were cancelled in 2020 and 2021 and students got
+> # exemptions, which pushed graduation rates up citywide.
+> ########################################################################
+> 
+> # 1. import data (run this from the project folder)
+> library(readxl)
+
+> nycG <- read_excel("data/nycGradRates.xlsx",
++                    sheet = "nycGrad")
+
+> if (interactive()) View(nycG)
+
+> ########################################################################
+> # 2. Prelims
+> gdf <- nycG                      # keep a copy
+
+> dim(gdf)
+[1] 414  15
+
+> names(gdf)
+ [1] "dbn"         "schoolName"  "borough"     "cohortSize"  "grads"       "gradRate"    "eni"        
+ [8] "attendance"  "ellPct"      "swdPct"      "femalePct"   "enrollment"  "classSize"   "counselors" 
+[15] "eniTopCoded"
+
+> data.class(gdf)                  # tbl is not good
+[1] "tbl_df"
+
+> gdf <- as.data.frame(gdf)
+
+> data.class(gdf)                  # data.frame is good
+[1] "data.frame"
+
+> # make the variables
+> gdf$studentsPerCounselor <- gdf$enrollment / gdf$counselors   # counselors + social workers
+
+> gdf$myVar <- gdf$gradRate
+
+> varName <- "Grad Rate (%)"
+
+> # the 8 independent variables, in one place so the loops below can use them
+> ivs <- c("eni", "attendance", "ellPct", "swdPct", "femalePct",
++          "classSize", "studentsPerCounselor", "enrollment")
+
+> ivLabels <- c("Economic Need Index (%)", "Attendance (%)", "English Learners (%)",
++               "Students w/ Disabilities (%)", "Female (%)", "Avg Class Size",
++               "Students per Counselor", "Enrollment")
+
+> # grad rate by borough
+> tapply(gdf$myVar, gdf$borough, mean)
+        Bronx      Brooklyn     Manhattan        Queens Staten Island 
+     86.92710      88.16140      91.38039      91.55000      90.46364 
+
+> tapply(gdf$myVar, gdf$borough, median)
+        Bronx      Brooklyn     Manhattan        Queens Staten Island 
+         88.9          89.1          92.7          93.1          90.7 
+
+> table(gdf$borough)
+
+        Bronx      Brooklyn     Manhattan        Queens Staten Island 
+          107           114           102            80            11 
+
+> ########################################################################
+> # 3. Graphical Analysis
+> # histograms of all of the variables
+> par(mfrow = c(3, 3))
+
+> hist(gdf$myVar, main = paste("Fig. 1", varName), xlab = "%")
+
+> for (i in 1:length(ivs)) {
++   hist(gdf[, ivs[i]], main = paste("Fig.", i + 1, ivLabels[i]), xlab = ivLabels[i])
++ }
+
+> # scatterplots of the DV against each IV, r in the subtitle
+> par(mfrow = c(2, 2))
+
+> for (i in 1:length(ivs)) {
++   scatter.smooth(gdf[, ivs[i]], gdf$myVar,
++                  main = paste("Fig.", i + 9, "Grad Rate v", ivLabels[i]),
++                  xlab = ivLabels[i], ylab = varName,
++                  sub = paste("r =", round(cor(gdf[, ivs[i]], gdf$myVar), 3)))
++ }
+
+> # boxplot by borough (categorical, so a boxplot not a scatterplot)
+> par(mfrow = c(1, 1))
+
+> boxplot(myVar ~ borough, data = gdf, main = "Fig. 18 Grad Rate by Borough", ylab = varName)
+
+> ########################################################################
+> # Analytical Methods
+> # 1. Descriptive Statistics (Table 1)
+> mean(gdf$myVar); median(gdf$myVar)
+[1] 89.35145
+[1] 90.7
+
+> summary(gdf[, c("myVar", ivs)])
+     myVar             eni          attendance        ellPct           swdPct        femalePct     
+ Min.   : 50.00   Min.   :20.60   Min.   :66.70   Min.   : 0.000   Min.   : 0.80   Min.   :  0.00  
+ 1st Qu.: 84.30   1st Qu.:71.10   1st Qu.:80.40   1st Qu.: 4.425   1st Qu.:16.90   1st Qu.: 43.12  
+ Median : 90.70   Median :81.35   Median :84.30   Median : 8.950   Median :21.40   Median : 48.30  
+ Mean   : 89.35   Mean   :77.27   Mean   :84.17   Mean   :15.061   Mean   :20.87   Mean   : 48.73  
+ 3rd Qu.: 95.95   3rd Qu.:89.08   3rd Qu.:88.53   3rd Qu.:16.125   3rd Qu.:25.27   3rd Qu.: 54.80  
+ Max.   :100.00   Max.   :97.50   Max.   :96.80   Max.   :97.100   Max.   :42.60   Max.   :100.00  
+   classSize     studentsPerCounselor   enrollment    
+ Min.   :10.50   Min.   : 27.07       Min.   : 111.0  
+ 1st Qu.:23.02   1st Qu.:101.55       1st Qu.: 336.5  
+ Median :25.00   Median :133.06       Median : 449.0  
+ Mean   :25.16   Mean   :144.11       Mean   : 683.2  
+ 3rd Qu.:27.40   3rd Qu.:171.45       3rd Qu.: 630.5  
+ Max.   :42.00   Max.   :835.00       Max.   :5958.0  
+
+> # extra summary table from class, skipped if the YRmisc package is not installed
+> if (requireNamespace("YRmisc", quietly = TRUE)) print(YRmisc::ds.summ(gdf[, c("myVar", ivs)], 2))
+
+> # 2. Correlation (Table 2)
+> round(cor(gdf[, c("myVar", ivs)]), 3)
+                      myVar    eni attendance ellPct swdPct femalePct classSize studentsPerCounselor
+myVar                 1.000 -0.550      0.575 -0.284 -0.302     0.138     0.177                0.291
+eni                  -0.550  1.000     -0.554  0.509  0.271    -0.113    -0.421               -0.358
+attendance            0.575 -0.554      1.000 -0.116 -0.463     0.067     0.298                0.243
+ellPct               -0.284  0.509     -0.116  1.000 -0.430    -0.088    -0.226               -0.158
+swdPct               -0.302  0.271     -0.463 -0.430  1.000    -0.217    -0.239               -0.222
+femalePct             0.138 -0.113      0.067 -0.088 -0.217     1.000     0.087                0.094
+classSize             0.177 -0.421      0.298 -0.226 -0.239     0.087     1.000                0.240
+studentsPerCounselor  0.291 -0.358      0.243 -0.158 -0.222     0.094     0.240                1.000
+enrollment            0.119 -0.367      0.277 -0.139 -0.273     0.019     0.504                0.288
+                     enrollment
+myVar                     0.119
+eni                      -0.367
+attendance                0.277
+ellPct                   -0.139
+swdPct                   -0.273
+femalePct                 0.019
+classSize                 0.504
+studentsPerCounselor      0.288
+enrollment                1.000
+
+> # 3. Regression (Table 3)
+> # OLS
+> fit <- lm(myVar ~ eni + attendance + ellPct + swdPct + femalePct +
++             classSize + studentsPerCounselor + enrollment,
++           data = gdf, na.action = na.omit)
+
+> summary(fit)
+
+Call:
+lm(formula = myVar ~ eni + attendance + ellPct + swdPct + femalePct + 
+    classSize + studentsPerCounselor + enrollment, data = gdf, 
+    na.action = na.omit)
+
+Residuals:
+    Min      1Q  Median      3Q     Max 
+-35.061  -3.536   0.431   3.894  14.532 
+
+Coefficients:
+                       Estimate Std. Error t value Pr(>|t|)    
+(Intercept)          63.8950961  7.8178682   8.173 3.89e-15 ***
+eni                  -0.1065149  0.0300462  -3.545 0.000438 ***
+attendance            0.5156899  0.0664694   7.758 7.07e-14 ***
+ellPct               -0.0975898  0.0244852  -3.986 7.98e-05 ***
+swdPct               -0.2181712  0.0629857  -3.464 0.000589 ***
+femalePct             0.0129098  0.0216814   0.595 0.551886    
+classSize            -0.1936607  0.1028788  -1.882 0.060496 .  
+studentsPerCounselor  0.0109781  0.0044529   2.465 0.014100 *  
+enrollment           -0.0015117  0.0004831  -3.129 0.001880 ** 
+---
+Signif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1
+
+Residual standard error: 6.012 on 405 degrees of freedom
+Multiple R-squared:  0.4624,	Adjusted R-squared:  0.4518 
+F-statistic: 43.55 on 8 and 405 DF,  p-value: < 2.2e-16
+
+
+> library(lmtest)
+
+> dwtest(fit)    # Durbin-Watson
+
+	Durbin-Watson test
+
+data:  fit
+DW = 1.8633, p-value = 0.07283
+alternative hypothesis: true autocorrelation is greater than 0
+
+
+> pv <- predict(fit)
+
+> rv <- resid(fit)
+
+> par(mfcol = c(2, 2))
+
+> hist(rv, main = "Fig. 19 Residuals")
+
+> plot(pv, gdf$myVar, main = "Fig. 20 Act v Pred")
+
+> scatter.smooth(pv, gdf$myVar, main = "Fig. 21 Act v Pred")
+
+> qqnorm(rv); qqline(rv)
+
+> # biggest misses (schools the model is most wrong about)
+> gdf$pred  <- round(pv, 1)
+
+> gdf$resid <- round(rv, 1)
+
+> head(gdf[order(gdf$resid), c("schoolName", "myVar", "pred", "resid")], 10)    # did worse than predicted
+                                                              schoolName myVar pred resid
+145                                                SCHOOL FOR EXCELLENCE  50.0 85.1 -35.1
+45                                   MANHATTAN INTERNATIONAL HIGH SCHOOL  66.3 85.6 -19.3
+160                                KINGSBRIDGE INTERNATIONAL HIGH SCHOOL  65.9 81.0 -15.1
+124      ARCHIMEDES ACADEMY FOR MATH SCIENCE AND TECHNOLOGY APPLICATIONS  71.6 85.8 -14.2
+184 ACADEMY FOR SCHOLARSHIP AND ENTREPRENEURSHIP: A COLLEGE BOARD SCHOOL  81.0 95.0 -14.0
+51                                JACQUELINE KENNEDY ONASSIS HIGH SCHOOL  76.0 88.7 -12.7
+151                                     HIGH SCHOOL FOR VIOLIN AND DANCE  74.4 87.1 -12.7
+108                           MOTT HAVEN VILLAGE PREPARATORY HIGH SCHOOL  69.6 82.2 -12.6
+14                                 HIGH SCHOOL OF HOSPITALITY MANAGEMENT  75.4 87.9 -12.5
+323                                                  NEWTOWN HIGH SCHOOL  75.4 87.3 -11.9
+
+> head(gdf[order(-gdf$resid), c("schoolName", "myVar", "pred", "resid")], 10)   # did better than predicted
+                                                  schoolName myVar pred resid
+176                        CROTONA INTERNATIONAL HIGH SCHOOL  93.8 79.3  14.5
+63        CHELSEA CAREER AND TECHNICAL EDUCATION HIGH SCHOOL  97.1 83.4  13.7
+177                                BRONX THEATRE HIGH SCHOOL  98.6 85.1  13.5
+287                                      BROOKLYN LAB SCHOOL 100.0 86.7  13.3
+143                      ACADEMY FOR LANGUAGE AND TECHNOLOGY  97.5 84.6  12.9
+144                          BRONX INTERNATIONAL HIGH SCHOOL  91.5 78.6  12.9
+102 GREGORIO LUPERON HIGH SCHOOL FOR SCIENCE AND MATHEMATICS  98.6 85.9  12.7
+288              CYPRESS HILLS COLLEGIATE PREPARATORY SCHOOL  98.9 87.3  11.6
+85                     EAGLE ACADEMY FOR YOUNG MEN OF HARLEM  88.7 77.2  11.5
+158                        WEST BRONX ACADEMY FOR THE FUTURE  98.5 87.5  11.0
+
+> # Regression - Advanced - GAM
+> library(gam)
+
+> fitG <- gam(myVar ~ s(eni) + s(attendance) + s(ellPct) + s(swdPct) + s(femalePct) +
++               s(classSize) + s(studentsPerCounselor) + s(enrollment),
++             data = gdf, na.action = na.omit)
+
+> summary(fitG)
+
+Call: gam(formula = myVar ~ s(eni) + s(attendance) + s(ellPct) + s(swdPct) + 
+    s(femalePct) + s(classSize) + s(studentsPerCounselor) + s(enrollment), 
+    data = gdf, na.action = na.omit)
+Deviance Residuals:
+     Min       1Q   Median       3Q      Max 
+-27.8685  -3.2364   0.2708   3.1982  15.5719 
+
+(Dispersion Parameter for gaussian family taken to be 32.953)
+
+    Null Deviance: 27234.37 on 413 degrees of freedom
+Residual Deviance: 12555.11 on 381.0001 degrees of freedom
+AIC: 2655.456 
+
+Number of Local Scoring Iterations: NA 
+
+Anova for Parametric Effects
+                         Df  Sum Sq Mean Sq  F value    Pr(>F)    
+s(eni)                    1  5837.6  5837.6 177.1499 < 2.2e-16 ***
+s(attendance)             1  2782.3  2782.3  84.4309 < 2.2e-16 ***
+s(ellPct)                 1     0.8     0.8   0.0248  0.875029    
+s(swdPct)                 1   161.1   161.1   4.8879  0.027640 *  
+s(femalePct)              1    30.7    30.7   0.9327  0.334771    
+s(classSize)              1   267.7   267.7   8.1246  0.004604 ** 
+s(studentsPerCounselor)   1   144.3   144.3   4.3777  0.037072 *  
+s(enrollment)             1   221.1   221.1   6.7100  0.009955 ** 
+Residuals               381 12555.1    33.0                       
+---
+Signif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1
+
+Anova for Nonparametric Effects
+                        Npar Df Npar F    Pr(F)   
+(Intercept)                                       
+s(eni)                        3 1.3671 0.252457   
+s(attendance)                 3 1.3828 0.247636   
+s(ellPct)                     3 1.6558 0.176111   
+s(swdPct)                     3 2.3974 0.067730 . 
+s(femalePct)                  3 3.0879 0.027176 * 
+s(classSize)                  3 1.3113 0.270360   
+s(studentsPerCounselor)       3 4.3311 0.005106 **
+s(enrollment)                 3 4.9261 0.002279 **
+---
+Signif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1
+
+> pvG <- predict(fitG)
+
+> cor(gdf$myVar, pvG)^2     # GAM R2, compare to OLS
+[1] 0.5396161
+
+> par(mfrow = c(3, 3))
+
+> plot(fitG)
+
+> ########################################################################
+> # 4. Which variable matters most? (swapping the variables around)
+> 
+> # A. one variable at a time: simple regression of grad rate on each IV
+> oneAtATime <- data.frame(variable = ivs, r = NA, rsq = NA, slope = NA, pValue = NA)
+
+> for (i in 1:length(ivs)) {
++   f <- lm(gdf$myVar ~ gdf[, ivs[i]])
++   oneAtATime$r[i]      <- cor(gdf[, ivs[i]], gdf$myVar)
++   oneAtATime$rsq[i]    <- summary(f)$r.squared
++   oneAtATime$slope[i]  <- coef(f)[2]
++   oneAtATime$pValue[i] <- summary(f)$coefficients[2, 4]
++ }
+
+> oneAtATime[, 2:5] <- round(oneAtATime[, 2:5], 4)
+
+> oneAtATime[order(-oneAtATime$rsq), ]
+              variable       r    rsq   slope pValue
+2           attendance  0.5751 0.3308  0.7995 0.0000
+1                  eni -0.5498 0.3022 -0.2763 0.0000
+4               swdPct -0.3016 0.0910 -0.3164 0.0000
+7 studentsPerCounselor  0.2914 0.0849  0.0324 0.0000
+3               ellPct -0.2843 0.0809 -0.1140 0.0000
+6            classSize  0.1766 0.0312  0.4070 0.0003
+5            femalePct  0.1379 0.0190  0.0770 0.0050
+8           enrollment  0.1195 0.0143  0.0013 0.0150
+
+> # B. standardized coefficients: every variable rescaled to mean 0, sd 1,
+> #    so a beta of 0.30 means a 1 sd move in that IV moves grad rate 0.30 sd.
+> #    this is the fair way to compare % against students against counselors
+> zdf  <- as.data.frame(scale(gdf[, c("myVar", ivs)]))
+
+> fitZ <- lm(myVar ~ ., data = zdf)
+
+> beta <- data.frame(variable = ivs, beta = round(coef(fitZ)[-1], 3))
+
+> beta <- beta[order(-abs(beta$beta)), ]
+
+> beta
+                                 variable   beta
+attendance                     attendance  0.371
+ellPct                             ellPct -0.243
+eni                                   eni -0.212
+swdPct                             swdPct -0.208
+enrollment                     enrollment -0.138
+studentsPerCounselor studentsPerCounselor  0.099
+classSize                       classSize -0.084
+femalePct                       femalePct  0.023
+
+> par(mfrow = c(1, 1), mar = c(5, 12, 4, 2))
+
+> barplot(rev(beta$beta), names.arg = rev(beta$variable), horiz = TRUE, las = 1,
++         main = "Fig. 22 Standardized Coefficients", xlab = "beta (sd change in grad rate)")
+
+> abline(v = 0)
+
+> par(mar = c(5, 4, 4, 2))
+
+> # C. drop one: how much R2 do we lose when each variable is taken out
+> fullR2  <- summary(fit)$r.squared
+
+> dropOne <- data.frame(variable = ivs, r2WithoutIt = NA)
+
+> for (i in 1:length(ivs)) {
++   fDrop <- lm(as.formula(paste("myVar ~", paste(ivs[-i], collapse = " + "))), data = gdf)
++   dropOne$r2WithoutIt[i] <- summary(fDrop)$r.squared
++ }
+
+> dropOne$r2Lost <- round(fullR2 - dropOne$r2WithoutIt, 4)
+
+> dropOne$r2WithoutIt <- round(dropOne$r2WithoutIt, 4)
+
+> dropOne[order(-dropOne$r2Lost), ]
+              variable r2WithoutIt r2Lost
+2           attendance      0.3825 0.0799
+3               ellPct      0.4413 0.0211
+1                  eni      0.4457 0.0167
+4               swdPct      0.4465 0.0159
+8           enrollment      0.4494 0.0130
+7 studentsPerCounselor      0.4543 0.0081
+6            classSize      0.4577 0.0047
+5            femalePct      0.4619 0.0005
+
+> # D. every combination of the 8 variables (255 models)
+> #    keeps the R2 of each model, and for each variable counts how often it
+> #    is significant at 5% and how often its sign is positive
+> allModels <- NULL
+
+> stab <- data.frame(variable = ivs, models = 0, sig5 = 0, positive = 0)
+
+> for (k in 1:length(ivs)) {
++   combos <- combn(ivs, k)
++   for (j in 1:ncol(combos)) {
++     vars <- combos[, j]
++     s <- summary(lm(as.formula(paste("myVar ~", paste(vars, collapse = " + "))), data = gdf))
++     allModels <- rbind(allModels, data.frame(nVars = k, vars = paste(vars, collapse = " + "),
++                                              rsq = round(s$r.squared, 4),
++                                              adjRsq = round(s$adj.r.squared, 4)))
++     for (v in vars) {
++       row <- which(stab$variable == v)
++       stab$models[row]   <- stab$models[row] + 1
++       stab$sig5[row]     <- stab$sig5[row] + (s$coefficients[v, 4] < 0.05)
++       stab$positive[row] <- stab$positive[row] + (s$coefficients[v, 1] > 0)
++     }
++   }
++ }
+
+> dim(allModels)
+[1] 255   4
+
+> head(allModels[order(-allModels$adjRsq), ], 10)            # best 10 models by adjusted R2
+    nVars                                                                                           vars
+250     7             eni + attendance + ellPct + swdPct + classSize + studentsPerCounselor + enrollment
+255     8 eni + attendance + ellPct + swdPct + femalePct + classSize + studentsPerCounselor + enrollment
+224     6                         eni + attendance + ellPct + swdPct + studentsPerCounselor + enrollment
+249     7             eni + attendance + ellPct + swdPct + femalePct + studentsPerCounselor + enrollment
+223     6                                    eni + attendance + ellPct + swdPct + classSize + enrollment
+248     7                        eni + attendance + ellPct + swdPct + femalePct + classSize + enrollment
+166     5                                                eni + attendance + ellPct + swdPct + enrollment
+221     6                                    eni + attendance + ellPct + swdPct + femalePct + enrollment
+222     6                          eni + attendance + ellPct + swdPct + classSize + studentsPerCounselor
+247     7              eni + attendance + ellPct + swdPct + femalePct + classSize + studentsPerCounselor
+       rsq adjRsq
+250 0.4619 0.4527
+255 0.4624 0.4518
+224 0.4573 0.4493
+249 0.4577 0.4484
+223 0.4538 0.4457
+248 0.4543 0.4449
+166 0.4493 0.4426
+221 0.4499 0.4418
+222 0.4484 0.4402
+247 0.4494 0.4399
+
+> allModels[allModels$nVars == 1, ]                          # best single predictor
+  nVars                 vars    rsq adjRsq
+1     1                  eni 0.3022 0.3005
+2     1           attendance 0.3308 0.3291
+3     1               ellPct 0.0809 0.0786
+4     1               swdPct 0.0910 0.0888
+5     1            femalePct 0.0190 0.0166
+6     1            classSize 0.0312 0.0288
+7     1 studentsPerCounselor 0.0849 0.0827
+8     1           enrollment 0.0143 0.0119
+
+> aggregate(adjRsq ~ nVars, data = allModels, FUN = max)     # best possible adj R2 for each model size
+  nVars adjRsq
+1     1 0.3291
+2     2 0.4049
+3     3 0.4180
+4     4 0.4278
+5     5 0.4426
+6     6 0.4493
+7     7 0.4527
+8     8 0.4518
+
+> stab$pctSig <- round(stab$sig5 / stab$models * 100, 1)     # % of models where it is significant
+
+> stab$pctPos <- round(stab$positive / stab$models * 100, 1) # 100 or 0 = sign never flips
+
+> stab[order(-stab$pctSig), ]
+              variable models sig5 positive pctSig pctPos
+1                  eni    128  128        0  100.0    0.0
+2           attendance    128  128      128  100.0  100.0
+7 studentsPerCounselor    128  121      128   94.5  100.0
+3               ellPct    128  112        4   87.5    3.1
+4               swdPct    128   96        0   75.0    0.0
+8           enrollment    128   87       14   68.0   10.9
+6            classSize    128   44       34   34.4   26.6
+5            femalePct    128   41      116   32.0   90.6
+
+> ########################################################################
+> # 5. Robustness: drop the 29 schools whose ENI is top coded ("Above 95%")
+> fitR <- lm(myVar ~ eni + attendance + ellPct + swdPct + femalePct +
++              classSize + studentsPerCounselor + enrollment,
++            data = gdf[gdf$eniTopCoded == 0, ], na.action = na.omit)
+
+> summary(fitR)
+
+Call:
+lm(formula = myVar ~ eni + attendance + ellPct + swdPct + femalePct + 
+    classSize + studentsPerCounselor + enrollment, data = gdf[gdf$eniTopCoded == 
+    0, ], na.action = na.omit)
+
+Residuals:
+     Min       1Q   Median       3Q      Max 
+-14.3716  -3.1372   0.5797   3.7139  13.5311 
+
+Coefficients:
+                       Estimate Std. Error t value Pr(>|t|)    
+(Intercept)          69.1288724  7.4783918   9.244  < 2e-16 ***
+eni                  -0.0960333  0.0279242  -3.439 0.000649 ***
+attendance            0.4981873  0.0623249   7.993 1.63e-14 ***
+ellPct               -0.1293250  0.0317559  -4.072 5.67e-05 ***
+swdPct               -0.2511679  0.0587168  -4.278 2.40e-05 ***
+femalePct             0.0036752  0.0195982   0.188 0.851349    
+classSize            -0.3031334  0.1035755  -2.927 0.003634 ** 
+studentsPerCounselor  0.0087975  0.0040840   2.154 0.031862 *  
+enrollment           -0.0013276  0.0004435  -2.994 0.002938 ** 
+---
+Signif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1
+
+Residual standard error: 5.402 on 376 degrees of freedom
+Multiple R-squared:  0.4978,	Adjusted R-squared:  0.4871 
+F-statistic: 46.59 on 8 and 376 DF,  p-value: < 2.2e-16
+
